@@ -37,6 +37,7 @@ export interface OccurrenceContext {
   source: "APP" | "MANUAL";
   callerName?: string;
   callerPhone?: string;
+  callerCpf?: string;
   /** Painel: pode ver os dados da ocorrência semelhante. Cidadão: só o resumo. */
   exposeSimilarDetails: boolean;
 }
@@ -198,6 +199,7 @@ export async function createOccurrence(input: NewOccurrenceInput, ctx: Occurrenc
         source: ctx.source,
         callerName: ctx.callerName ?? null,
         callerPhone: ctx.callerPhone ?? null,
+        callerCpf: ctx.callerCpf ?? null,
         natOco: input.natOco,
         geoLat: input.geoLat ?? null,
         geoLong: input.geoLong ?? null,

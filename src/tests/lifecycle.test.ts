@@ -145,29 +145,6 @@ describe("duplicada cruzada e original inválida (C-01)", () => {
   });
 });
 
-describe("senha redefinida pelo administrador (C-02)", () => {
-  it("derruba as sessões abertas antes da redefinição e a nova senha entra", async () => {
-    const admin = await actor(app, "ADMIN");
-    const staff = await actor(app, "ATENDENTE");
-    const oldToken = app.jwt.sign({ sub: String(staff.user.id), iat: Math.floor(Date.now() / 1000) - 60 } as never);
-    const me = (token: string) => app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${token}` } });
-    expect((await me(oldToken)).statusCode).toBe(200);
-
-    const reset = await call("PATCH", `/admin/users/${staff.user.id}`, admin.headers, { newPassword: "Nova@12345" });
-    expect(reset.statusCode, reset.body).toBe(200);
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: staff.user.id } })).passwordChangedAt).not.toBeNull();
-
-    expect((await me(oldToken)).statusCode).toBe(401);
-    expect((await me(staff.headers.authorization.replace("Bearer ", ""))).statusCode).toBe(200);
-    const login = await app.inject({ method: "POST", url: "/login-admin", payload: { email: staff.user.email, password: "Nova@12345" } });
-    expect(login.statusCode).toBe(200);
-    expect((await me(login.json().token)).statusCode).toBe(200);
-    expect(
-      (await app.inject({ method: "POST", url: "/login-admin", payload: { email: staff.user.email, password: PASSWORD } })).statusCode,
-    ).toBe(401);
-  });
-});
-
 describe("último administrador (C-03)", () => {
   const activeAdmins = () => prisma.master.count({ where: { createdNewUser: true, user: { active: true } } });
 

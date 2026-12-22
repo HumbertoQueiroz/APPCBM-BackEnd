@@ -166,7 +166,7 @@ export async function buildApp(options: { emailSender?: EmailSender | null } = {
   await app.register(authRoutes, { emailSender });
   await app.register(emailVerificationRoutes, { emailSender });
   await app.register(passwordResetRoutes, { emailSender });
-  await app.register(adminUserRoutes);
+  await app.register(adminUserRoutes, { emailSender });
   await app.register(vehicleRoutes);
   await app.register(occurrenceRoutes);
   await app.register(reportRoutes);

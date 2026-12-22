@@ -24,7 +24,7 @@ import {
   type Tx,
 } from "../../domain/occurrences";
 import { escapeLike, searchIdFrom } from "../../domain/text";
-import { normalizePhone } from "../../domain/validators";
+import { isValidCPF, normalizePhone } from "../../domain/validators";
 import { prisma } from "../../libe/prisma";
 import { PANEL_ROLES, authenticate, requireRoles } from "../auth";
 import { badRequest, conflict, notFound } from "../errors";
@@ -418,19 +418,24 @@ export async function occurrenceRoutes(app: FastifyInstance) {
             ...occurrenceFields,
             callerName: z.string().trim().min(3, "Informe o nome de quem ligou.").max(80),
             callerPhone: z.string().trim().min(1).max(30),
+            // Opcional: só é conferido quando informado
+            callerCpf: z.string().trim().max(20).optional(),
           }),
         },
       },
       async (request, reply) => {
-        const { callerName, callerPhone, ...input } = request.body;
+        const { callerName, callerPhone, callerCpf, ...input } = request.body;
         const phone = normalizePhone(callerPhone);
         if (!phone) throw badRequest("Telefone inválido: informe DDD e número.", "TELEFONE_INVALIDO");
+        const cpf = callerCpf ? callerCpf.replace(/\D/g, "") : "";
+        if (callerCpf && !isValidCPF(cpf)) throw badRequest("CPF inválido.", "CPF_INVALIDO");
 
         const created = await createOccurrence(input, {
           userId: request.auth.id,
           source: "MANUAL",
           callerName,
           callerPhone: phone,
+          callerCpf: cpf || undefined,
           exposeSimilarDetails: true,
         });
         reply.status(201);

@@ -86,6 +86,11 @@ export const config = {
 
   // Confirmação de e-mail: validade do código (as tentativas e o intervalo entre pedidos seguem os da senha)
   emailVerificationTtlMinutes: numberFromEnv("EMAIL_VERIFICATION_TTL_MINUTES", 30),
+  // Convite de quem é cadastrado no painel: o código para criar a própria senha vale por mais tempo
+  inviteTtlHours: numberFromEnv("INVITE_TTL_HOURS", 48),
+  // Endereço do painel, usado no link do convite (padrão: a primeira origem do CORS)
+  panelUrl: (process.env.PANEL_URL ?? process.env.CORS_ORIGINS?.split(",")[0] ?? "http://localhost:3000").trim().replace(/\/+$/, ""),
+
   // Primeiro administrador: criado na subida da API quando não há nenhum. Sem senha conhecida: a pessoa
   // define a senha pelo "Esqueci a senha" do painel, o que também confirma o e-mail.
   bootstrapAdminEmail: (process.env.BOOTSTRAP_ADMIN_EMAIL ?? "").trim().toLowerCase(),

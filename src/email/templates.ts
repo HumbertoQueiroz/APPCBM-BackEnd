@@ -76,6 +76,38 @@ export function emailVerificationEmail(params: { name: string; code: string; ttl
   return { subject, text, html };
 }
 
+export function inviteEmail(params: { name: string; email: string; code: string; ttlHours: number; panelUrl: string }) {
+  const first = params.name.trim().split(/\s+/)[0] || "";
+  const link = `${params.panelUrl}/primeiro-acesso?email=${encodeURIComponent(params.email)}`;
+  const subject = "Seu acesso ao painel do App193";
+
+  const text = [
+    `Olá${first ? `, ${first}` : ""}.`,
+    "",
+    "Você foi cadastrado no painel de despacho do App193 (CBM Campo Verde).",
+    "Para criar a sua senha, abra o endereço abaixo e informe este código:",
+    link,
+    "",
+    `Código: ${params.code}`,
+    `Ele vale por ${params.ttlHours} horas e só pode ser usado uma vez.`,
+    "",
+    "Se você não esperava este convite, ignore este e-mail.",
+    "Nunca compartilhe este código com ninguém.",
+  ].join("\n");
+
+  const html = layout(
+    "Crie a sua senha",
+    `<p style="margin:0 0 12px;">Olá${first ? `, ${escapeHtml(first)}` : ""}.</p>
+     <p style="margin:0 0 16px;">Você foi cadastrado no painel de despacho do App193 (CBM Campo Verde). Para criar a sua senha, use este código:</p>
+     <p style="margin:0 0 16px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;color:#b71c1c;">${escapeHtml(params.code)}</p>
+     <p style="margin:0 0 16px;text-align:center;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#c62828;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">Criar minha senha</a></p>
+     <p style="margin:0 0 12px;">O código vale por ${params.ttlHours} horas e só pode ser usado uma vez. Criar a senha também confirma o seu e-mail.</p>
+     <p style="margin:0;">Se você não esperava este convite, ignore este e-mail. Nunca compartilhe este código com ninguém.</p>`,
+  );
+
+  return { subject, text, html };
+}
+
 export function passwordChangedEmail(params: { name: string }) {
   const first = params.name.trim().split(/\s+/)[0] || "";
   const subject = "A senha da sua conta no App193 foi alterada";

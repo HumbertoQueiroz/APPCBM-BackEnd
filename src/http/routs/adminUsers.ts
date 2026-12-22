@@ -18,7 +18,10 @@ import { prisma } from "../../libe/prisma";
 import { authenticate, requireRoles, roleFromMaster } from "../auth";
 import { config } from "../config";
 import { addressText, STATUS_LABEL } from "../../domain/occurrenceDto";
+import type { EmailSender } from "../../email/transport";
 import { badRequest, conflict, notFound } from "../errors";
+import { emailUnavailable } from "./emailVerification";
+import { issuePasswordCode, sendInviteLater } from "./passwordReset";
 import { idParams, searchText } from "../schemas";
 
 const roleSchema = z.enum(["ATENDENTE", "ADMIN"]);
@@ -105,7 +108,8 @@ const stateSchema = z
 
 const matriculaMessage = "A matrícula deve ter de 3 a 20 dígitos, sem letras.";
 
-export async function adminUserRoutes(app: FastifyInstance) {
+export async function adminUserRoutes(app: FastifyInstance, options: { emailSender: EmailSender | null }) {
+  const sender = options.emailSender;
   await app.register(async (admin) => {
     admin.addHook("preHandler", authenticate);
     admin.addHook("preHandler", requireRoles("ADMIN"));
@@ -163,7 +167,6 @@ export async function adminUserRoutes(app: FastifyInstance) {
             cpf: z.string().trim().max(30),
             phone: z.string().trim().max(30),
             email: z.string().trim().email().max(100),
-            password: z.string().trim(),
             addressStreet: z.string().trim().min(1).max(150),
             addressNumber: z.string().trim().min(1).max(20),
             addressDistrict: z.string().trim().min(1).max(80),
@@ -183,8 +186,8 @@ export async function adminUserRoutes(app: FastifyInstance) {
         if (!isValidCPF(body.cpf)) throw badRequest("CPF inválido.", "CPF_INVALIDO");
         const phone = normalizePhone(body.phone);
         if (!phone) throw badRequest("Telefone inválido: informe DDD e número.", "TELEFONE_INVALIDO");
-        const problem = passwordProblem(body.password);
-        if (problem) throw badRequest(problem, "SENHA_FRACA");
+        // Sem e-mail não há como a pessoa criar a senha: o cadastro nem começa
+        if (!sender) throw emailUnavailable();
 
         const cpf = onlyNumber(body.cpf);
         const email = body.email.toLowerCase();
@@ -204,7 +207,8 @@ export async function adminUserRoutes(app: FastifyInstance) {
             cpf,
             phone,
             email,
-            password: await bcrypt.hash(body.password, config.bcryptRounds),
+            // Ninguém conhece esta senha: a pessoa cria a dela pelo código do convite (que também confirma o e-mail)
+            password: await bcrypt.hash(randomBytes(32).toString("hex"), config.bcryptRounds),
             addressStreet: body.addressStreet,
             addressNumber: body.addressNumber,
             addressDistrict: body.addressDistrict,
@@ -223,9 +227,10 @@ export async function adminUserRoutes(app: FastifyInstance) {
               },
             },
           },
-          select: { id: true },
+          select: { id: true, userName: true, email: true },
         });
 
+        sendInviteLater(created, sender, request.log);
         reply.status(201);
         return toDto(await loadUserOrThrow(created.id));
       },
@@ -244,7 +249,6 @@ export async function adminUserRoutes(app: FastifyInstance) {
             matricula: z.string().trim().min(1).max(30).optional(),
             role: roleSchema.optional(),
             active: z.boolean().optional(),
-            newPassword: z.string().trim().min(1).optional(),
           }),
         },
       },
@@ -253,7 +257,7 @@ export async function adminUserRoutes(app: FastifyInstance) {
         const body = request.body;
 
         // Corpo sem nenhum campo válido não altera nada: avisa em vez de responder 200 como se tivesse salvo
-        const provided = [body.userName, body.phone, body.position, body.matricula, body.role, body.active, body.newPassword];
+        const provided = [body.userName, body.phone, body.position, body.matricula, body.role, body.active];
         if (provided.every((value) => value === undefined)) {
           throw badRequest("Informe ao menos um campo para alterar.", "SEM_ALTERACAO");
         }
@@ -271,13 +275,6 @@ export async function adminUserRoutes(app: FastifyInstance) {
           userData.phone = phone;
         }
         if (body.active !== undefined) userData.active = body.active;
-        if (body.newPassword) {
-          const problem = passwordProblem(body.newPassword);
-          if (problem) throw badRequest(problem, "SENHA_FRACA");
-          userData.password = await bcrypt.hash(body.newPassword, config.bcryptRounds);
-          // As sessões abertas com a senha antiga deixam de valer (como na troca pelo próprio usuário)
-          userData.passwordChangedAt = new Date();
-        }
         if (body.role) userData.type = body.role === "ADMIN" ? "ADM" : "SUPPORT";
 
         const masterData: Prisma.MasterUpdateInput = {};
@@ -322,6 +319,23 @@ export async function adminUserRoutes(app: FastifyInstance) {
     );
 
     // LGPD, art. 18, II: cópia dos dados pessoais do titular e das ocorrências que ele registrou
+    // Reenvia o convite de primeiro acesso (código para a pessoa criar a própria senha)
+    typed.post("/admin/users/:id/invite", { schema: { params: idParams } }, async (request) => {
+      const { id } = request.params;
+      if (!sender) throw emailUnavailable();
+      const found = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, userName: true, email: true, active: true, emailVerifiedAt: true, MasterUser: { select: { id: true }, take: 1 } },
+      });
+      if (!found || found.MasterUser.length === 0) throw notFound("Usuário interno não encontrado.");
+      if (!found.active) throw conflict("Ative o usuário antes de reenviar o convite.", "USUARIO_INATIVO");
+      // Quem ainda não criou a senha recebe o convite; quem já usa o painel recebe o código de redefinição
+      const kind = found.emailVerifiedAt ? "reset" : "invite";
+      await issuePasswordCode(found, sender, request.log, kind);
+      const hours = kind === "invite" ? `${config.inviteTtlHours} horas` : `${config.passwordResetTtlMinutes} minutos`;
+      return { message: `Enviamos para ${found.email} um código para criar a senha. Ele vale por ${hours}.` };
+    });
+
     typed.get("/admin/users/:id/export", { schema: { params: idParams } }, async (request, reply) => {
       const user = await prisma.user.findUnique({
         where: { id: request.params.id },

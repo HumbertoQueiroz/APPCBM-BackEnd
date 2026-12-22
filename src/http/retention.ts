@@ -33,7 +33,7 @@ export async function applyRetention({ apply, months = config.retentionMonths, n
 
   if (apply) {
     await prisma.$transaction([
-      prisma.occurrence.updateMany({ where: callerWhere, data: { callerName: "Anonimizado", callerPhone: null } }),
+      prisma.occurrence.updateMany({ where: callerWhere, data: { callerName: "Anonimizado", callerPhone: null, callerCpf: null } }),
       prisma.passwordReset.deleteMany({ where: { createdAt: { lt: resetCutoff } } }),
       prisma.emailVerification.deleteMany({ where: { createdAt: { lt: resetCutoff } } }),
     ]);
