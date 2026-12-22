@@ -1,40 +1,36 @@
 import { prisma } from '../libe/prisma'
 
+/**
+ * Apaga TODOS os dados do banco (uso apenas em desenvolvimento).
+ *
+ * Exige CONFIRM_CLEAR=yes para executar e nunca imprime dados pessoais,
+ * apenas a contagem de registros restantes.
+ *
+ *   CONFIRM_CLEAR=yes npx tsx src/http/clear.ts
+ */
 async function clear() {
+  if (process.env.CONFIRM_CLEAR !== 'yes') {
+    console.error('Operação destrutiva. Defina CONFIRM_CLEAR=yes para apagar todos os dados.')
+    process.exit(1)
+  }
+
   await prisma.master.deleteMany()
-  
+
   await prisma.vehicle.deleteMany()
-  
-  await prisma.status.deleteMany() 
-  await prisma.incidentResponse.deleteMany() 
+
+  await prisma.status.deleteMany()
+  await prisma.incidentResponse.deleteMany()
   await prisma.occurrence.deleteMany()
-  
+
   await prisma.user.deleteMany()
 
-
-
-  const allUsers = await prisma.user.findMany()
-  const allMaster = await prisma.master.findMany()
-  const allVehicle = await prisma.vehicle.findMany()
-  const allOccurrence = await prisma.occurrence.findMany()
-  const allStatus = await prisma.status.findMany()
-  const allUsersAndDate = await prisma.user.findMany({
-    include:{
-      Vehicle:true,
-      Occurrence:true,
-    }
+  console.log('Registros restantes:', {
+    users: await prisma.user.count(),
+    master: await prisma.master.count(),
+    vehicles: await prisma.vehicle.count(),
+    occurrences: await prisma.occurrence.count(),
+    status: await prisma.status.count(),
   })
-
-
-  console.log(allUsers)
-  console.log(allMaster)
-  console.log(allVehicle)
-  console.log(allOccurrence)
-  console.log(allStatus)
-  
-  
-  console.dir(allUsersAndDate, { depth: null })
-  
 }
 
-clear()
+clear().finally(() => prisma.$disconnect())
