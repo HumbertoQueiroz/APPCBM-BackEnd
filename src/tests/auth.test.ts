@@ -121,10 +121,11 @@ describe("cadastro do cidadão", () => {
   });
   const post = (payload: unknown) => app.inject({ method: "POST", url: "/create-user", payload: payload as object });
 
-  it("cria o usuário, registra o aceite dos termos e já devolve a sessão", async () => {
+  it("cria o usuário, registra o aceite dos termos e pede a confirmação do e-mail (sem sessão)", async () => {
     const res = await post(body());
     expect(res.statusCode).toBe(201);
-    expect(res.json().token).toBeTruthy();
+    expect(res.json()).toMatchObject({ verificationRequired: true, email: "maria@exemplo.com" });
+    expect(res.json().token).toBeUndefined();
     const user = await prisma.user.findUniqueOrThrow({ where: { email: "maria@exemplo.com" } });
     expect(user.acceptedTermsAt).not.toBeNull();
     expect(user.password).not.toContain("Senha@123");

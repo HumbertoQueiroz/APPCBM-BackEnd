@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../http/app";
 import { prisma } from "../libe/prisma";
-import { PASSWORD, actor, occurrenceBody, resetDb, validCpf } from "./helpers";
+import { PASSWORD, actor, markEmailVerified, occurrenceBody, resetDb, validCpf } from "./helpers";
 
 let app: FastifyInstance;
 
@@ -295,6 +295,7 @@ describe("texto invisível e corpo vazio (C-20, C-25)", () => {
     const password = "Senha\u200b@123";
     const created = await call("POST", "/create-user", undefined, { ...citizenBody(), password });
     expect(created.statusCode, created.body).toBe(201);
+    await markEmailVerified("maria@exemplo.com");
     const same = await call("POST", "/login-user", undefined, { email: "maria@exemplo.com", password });
     expect(same.statusCode).toBe(200);
     const stripped = await call("POST", "/login-user", undefined, { email: "maria@exemplo.com", password: "Senha@123" });

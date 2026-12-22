@@ -20,6 +20,7 @@ import { sanitizeRequest } from "./sanitize";
 import { adminUserRoutes } from "./routs/adminUsers";
 import { auditRoutes } from "./routs/audit";
 import { authRoutes } from "./routs/auth";
+import { emailVerificationRoutes } from "./routs/emailVerification";
 import { insightRoutes } from "./routs/insights";
 import { occurrenceRoutes } from "./routs/occurrences";
 import { passwordResetRoutes } from "./routs/passwordReset";
@@ -162,7 +163,8 @@ export async function buildApp(options: { emailSender?: EmailSender | null } = {
     }
   });
 
-  await app.register(authRoutes);
+  await app.register(authRoutes, { emailSender });
+  await app.register(emailVerificationRoutes, { emailSender });
   await app.register(passwordResetRoutes, { emailSender });
   await app.register(adminUserRoutes);
   await app.register(vehicleRoutes);

@@ -49,6 +49,33 @@ export function passwordResetEmail(params: { name: string; code: string; ttlMinu
   return { subject, text, html };
 }
 
+export function emailVerificationEmail(params: { name: string; code: string; ttlMinutes: number }) {
+  const first = params.name.trim().split(/\s+/)[0] || "";
+  const subject = "Confirme o seu e-mail no App193";
+
+  const text = [
+    `Olá${first ? `, ${first}` : ""}.`,
+    "",
+    "Para concluir o cadastro no App193, confirme o seu e-mail com este código:",
+    params.code,
+    `Ele vale por ${params.ttlMinutes} minutos e só pode ser usado uma vez.`,
+    "",
+    "Se você não fez este cadastro, ignore este e-mail.",
+    "Nunca compartilhe este código com ninguém.",
+  ].join("\n");
+
+  const html = layout(
+    "Confirme o seu e-mail",
+    `<p style="margin:0 0 12px;">Olá${first ? `, ${escapeHtml(first)}` : ""}.</p>
+     <p style="margin:0 0 16px;">Para concluir o cadastro no App193, confirme o seu e-mail com este código:</p>
+     <p style="margin:0 0 16px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;color:#b71c1c;">${escapeHtml(params.code)}</p>
+     <p style="margin:0 0 12px;">O código vale por ${params.ttlMinutes} minutos e só pode ser usado uma vez.</p>
+     <p style="margin:0;">Se você não fez este cadastro, ignore este e-mail. Nunca compartilhe este código com ninguém.</p>`,
+  );
+
+  return { subject, text, html };
+}
+
 export function passwordChangedEmail(params: { name: string }) {
   const first = params.name.trim().split(/\s+/)[0] || "";
   const subject = "A senha da sua conta no App193 foi alterada";

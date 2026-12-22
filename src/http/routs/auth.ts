@@ -1,5 +1,5 @@
 import bcrypt from "bcrypt";
-import type { FastifyInstance } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import z from "zod";
 import { onlyNumber } from "../../function/onlyNumber";
@@ -8,7 +8,9 @@ import { prisma } from "../../libe/prisma";
 import { authenticate, roleFromMaster, type Role } from "../auth";
 import { config } from "../config";
 import { recordAudit } from "../audit";
+import type { EmailSender } from "../../email/transport";
 import { HttpError, badRequest, conflict, unauthorized } from "../errors";
+import { emailNotVerified, emailUnavailable, sendVerificationLater } from "./emailVerification";
 
 const LOGIN_FAILED = "Usuário ou senha incorretos.";
 
@@ -30,8 +32,9 @@ export function tokenTtlFor(role: Role) {
   return role === "CIDADAO" ? config.citizenTokenTtl : config.panelTokenTtl;
 }
 
-export async function authRoutes(app: FastifyInstance) {
+export async function authRoutes(app: FastifyInstance, options: { emailSender: EmailSender | null }) {
   const typed = app.withTypeProvider<ZodTypeProvider>();
+  const sender = options.emailSender;
 
   const loginLimit = {
     rateLimit: { max: config.loginRateLimit, timeWindow: "1 minute" },
@@ -66,7 +69,7 @@ export async function authRoutes(app: FastifyInstance) {
     return failures[0].createdAt.getTime() > now - config.loginLockMinutes * 60_000;
   }
 
-  async function login(email: string, password: string, panelOnly: boolean, ip?: string) {
+  async function login(email: string, password: string, panelOnly: boolean, log: FastifyBaseLogger, ip?: string) {
     const normalizedEmail = email.toLowerCase();
 
     if (panelOnly && (await isLocked(normalizedEmail))) {
@@ -90,6 +93,14 @@ export async function authRoutes(app: FastifyInstance) {
     if (!user || !passwordIsValid || !user.active || (panelOnly && role === "CIDADAO")) {
       if (panelOnly) await recordAudit({ action: "LOGIN_FALHA", actorId: null, subject: normalizedEmail, ip });
       throw unauthorized(LOGIN_FAILED);
+    }
+
+    // E-mail ainda não confirmado: a senha conferiu, então só agora isso pode ser dito. Vai um código novo
+    // (respeitando o intervalo entre pedidos) e o app ou o painel pede para digitá-lo.
+    if (!user.emailVerifiedAt) {
+      if (!sender) throw emailUnavailable();
+      sendVerificationLater(user, sender, log);
+      throw emailNotVerified();
     }
 
     // Migra hashes antigos (custo baixo) para o custo atual
@@ -139,7 +150,7 @@ export async function authRoutes(app: FastifyInstance) {
     "/login-user",
     { schema: { body: loginBody }, config: loginLimit },
     async (request) => {
-      const { user } = await login(request.body.email, request.body.password, false);
+      const { user } = await login(request.body.email, request.body.password, false, request.log);
       return session(app, user);
     },
   );
@@ -149,12 +160,12 @@ export async function authRoutes(app: FastifyInstance) {
     "/login-admin",
     { schema: { body: loginBody }, config: loginLimit },
     async (request) => {
-      const { user, lastAccess } = await login(request.body.email, request.body.password, true, request.ip);
+      const { user, lastAccess } = await login(request.body.email, request.body.password, true, request.log, request.ip);
       return { ...session(app, user), lastAccess };
     },
   );
 
-  // Cadastro do cidadão (UC01). Já devolve a sessão para o app entrar direto.
+  // Cadastro do cidadão (UC01). A conta só entra depois de confirmar o e-mail com o código enviado.
   typed.post(
     "/create-user",
     {
@@ -189,6 +200,8 @@ export async function authRoutes(app: FastifyInstance) {
     },
     async (request, reply) => {
       const body = request.body;
+      // Sem envio de e-mail o cadastro não teria como ser confirmado: nem começa
+      if (!sender) throw emailUnavailable();
 
       if (!isValidCPF(body.cpf)) throw badRequest("CPF inválido.", "CPF_INVALIDO");
       const phone = normalizePhone(body.phone);
@@ -235,10 +248,14 @@ export async function authRoutes(app: FastifyInstance) {
         throw error;
       }
 
+      sendVerificationLater(created, sender, request.log);
+
       reply.status(201);
       return {
         status: "Success Created",
-        ...session(app, { id: created.id, name: created.userName, email: created.email, role: "CIDADAO" }),
+        verificationRequired: true,
+        email: created.email,
+        message: "Cadastro recebido. Enviamos um código de 6 dígitos para o seu e-mail: digite-o para concluir.",
       };
     },
   );

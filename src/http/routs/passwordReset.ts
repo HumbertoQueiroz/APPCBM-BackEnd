@@ -40,11 +40,11 @@ export async function settleBackgroundWork() {
 }
 
 /** Roda a tarefa depois da resposta (próximo ciclo do Node), sem deixar um erro solto derrubar o processo. */
-function afterResponse(task: () => Promise<void>, log: FastifyBaseLogger) {
+export function afterResponse(task: () => Promise<void>, log: FastifyBaseLogger) {
   const promise: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
     .then(task)
     .catch((error: unknown) => {
-      log.error({ reason: error instanceof Error ? error.message : "falha" }, "Falha ao gerar o código de redefinição de senha");
+      log.error({ reason: error instanceof Error ? error.message : "falha" }, "Falha ao gerar o código enviado por e-mail");
     })
     .finally(() => background.delete(promise));
   background.add(promise);
@@ -149,7 +149,7 @@ export async function passwordResetRoutes(app: FastifyInstance, options: { email
 
       const user = await prisma.user.findUnique({
         where: { email: request.body.email.toLowerCase() },
-        select: { id: true, userName: true, email: true, active: true },
+        select: { id: true, userName: true, email: true, active: true, emailVerifiedAt: true },
       });
       const invalid = () => badRequest(INVALID_CODE, "CODIGO_INVALIDO");
       if (!user?.active) throw invalid();
@@ -179,8 +179,11 @@ export async function passwordResetRoutes(app: FastifyInstance, options: { email
         if (claimed.count !== 1) throw invalid();
 
         await tx.passwordReset.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } });
-        // Sessões abertas antes da troca deixam de valer
-        await tx.user.update({ where: { id: user.id }, data: { password: passwordHash, passwordChangedAt: now } });
+        // Sessões abertas antes da troca deixam de valer. O código chegou ao e-mail: ele fica confirmado.
+        await tx.user.update({
+          where: { id: user.id },
+          data: { password: passwordHash, passwordChangedAt: now, emailVerifiedAt: user.emailVerifiedAt ?? now },
+        });
       });
 
       if (sender) {

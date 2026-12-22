@@ -1,5 +1,6 @@
 import { prisma } from "../libe/prisma";
 import { buildApp } from "./app";
+import { ensureBootstrapAdmin } from "./bootstrap";
 import { config } from "./config";
 
 async function main() {
@@ -12,6 +13,8 @@ async function main() {
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
+
+  await ensureBootstrapAdmin(app.log);
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
   console.log("HTTP server running!");
