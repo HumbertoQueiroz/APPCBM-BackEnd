@@ -84,6 +84,12 @@ export const config = {
   loginLockWindowMinutes: numberFromEnv("LOGIN_LOCK_WINDOW_MINUTES", 15),
   loginLockMinutes: numberFromEnv("LOGIN_LOCK_MINUTES", 5),
 
+  // Confirmação de e-mail: validade do código (as tentativas e o intervalo entre pedidos seguem os da senha)
+  emailVerificationTtlMinutes: numberFromEnv("EMAIL_VERIFICATION_TTL_MINUTES", 30),
+  // Primeiro administrador: criado na subida da API quando não há nenhum. Sem senha conhecida: a pessoa
+  // define a senha pelo "Esqueci a senha" do painel, o que também confirma o e-mail.
+  bootstrapAdminEmail: (process.env.BOOTSTRAP_ADMIN_EMAIL ?? "").trim().toLowerCase(),
+
   // Abrir o mesmo detalhe de novo dentro deste intervalo não gera outro registro de visualização
   auditViewDedupMinutes: numberFromEnv("AUDIT_VIEW_DEDUP_MINUTES", 30),
 

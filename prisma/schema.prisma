@@ -44,7 +44,10 @@ model User {
   passwordChangedAt DateTime?
   // Cadastro anonimizado a pedido do titular (LGPD, art. 18): os dados pessoais foram substituídos
   anonymizedAt     DateTime?
+  // Data em que a pessoa confirmou o e-mail com o código enviado. Sem ela, o login é recusado.
+  emailVerifiedAt  DateTime?
   PasswordReset    PasswordReset[]
+  EmailVerifications EmailVerification[]
   AuditLogs        AuditLog[]
   MastersCreated   Master[]           @relation("MasterCreator")
   MasterUser       Master[]           @relation("MasterUser")
@@ -199,6 +202,20 @@ model IncidentResponseVehicle {
 // Código de uso único enviado por e-mail para redefinir a senha.
 // Só o hash do código é guardado; ele vale por pouco tempo e por poucas tentativas.
 model PasswordReset {
+  id        Int       @id @default(autoincrement())
+  user      User      @relation(fields: [userId], references: [id])
+  userId    Int
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// Código de confirmação de e-mail (cadastro e primeiro acesso). Só o hash fica no banco.
+model EmailVerification {
   id        Int       @id @default(autoincrement())
   user      User      @relation(fields: [userId], references: [id])
   userId    Int

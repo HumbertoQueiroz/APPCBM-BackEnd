@@ -38,6 +38,7 @@ const userSelect = {
   createdAt: true,
   acceptedTermsAt: true,
   anonymizedAt: true,
+  emailVerifiedAt: true,
   MasterUser: {
     select: {
       matricula: true,
@@ -71,6 +72,7 @@ function toDto(u: NonNullable<UserRow>) {
     createdAt: u.createdAt,
     acceptedTermsAt: u.acceptedTermsAt,
     anonymizedAt: u.anonymizedAt,
+    emailVerifiedAt: u.emailVerifiedAt,
     role: roleFromMaster(master),
     matricula: master?.matricula ?? null,
     position: master?.position ?? null,
@@ -396,6 +398,7 @@ export async function adminUserRoutes(app: FastifyInstance) {
         const now = new Date();
         await prisma.$transaction([
           prisma.passwordReset.deleteMany({ where: { userId: id } }),
+          prisma.emailVerification.deleteMany({ where: { userId: id } }),
           prisma.user.update({
             where: { id },
             data: {

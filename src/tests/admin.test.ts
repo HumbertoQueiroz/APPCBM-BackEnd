@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../http/app";
 import { prisma } from "../libe/prisma";
-import { actor, createVehicle, occurrenceBody, resetDb, validCpf } from "./helpers";
+import { actor, createVehicle, occurrenceBody, resetDb, validCpf, markEmailVerified } from "./helpers";
 
 let app: FastifyInstance;
 
@@ -120,6 +120,11 @@ describe("usuários internos (UC11)", () => {
     expect(sameRegistration.json().code).toBe("MATRICULA_DUPLICADA");
 
     // O novo atendente entra no painel, mas não administra
+    // Antes de confirmar o e-mail, o primeiro acesso pede o código
+    const unverified = await app.inject({ method: "POST", url: "/login-admin", payload: { email: "henrique@cbm.mt.gov.br", password: "Senha@123" } });
+    expect(unverified.statusCode).toBe(403);
+    expect(unverified.json().code).toBe("EMAIL_NAO_VERIFICADO");
+    await markEmailVerified("henrique@cbm.mt.gov.br");
     const login = await app.inject({ method: "POST", url: "/login-admin", payload: { email: "henrique@cbm.mt.gov.br", password: "Senha@123" } });
     expect(login.statusCode).toBe(200);
     expect(login.json().user.role).toBe("ATENDENTE");

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../http/app";
 import { prisma } from "../libe/prisma";
-import { PASSWORD, actor, createVehicle, occurrenceBody, resetDb, validCpf } from "./helpers";
+import { PASSWORD, actor, createVehicle, markEmailVerified, occurrenceBody, resetDb, validCpf } from "./helpers";
 
 let app: FastifyInstance;
 
@@ -284,6 +284,7 @@ describe("senha de 8 a 72 caracteres (C-22)", () => {
 
   it("a senha de 72 caracteres entra inteira (nada é ignorado em silêncio)", async () => {
     await call("POST", "/create-user", undefined, citizenBody({ password: limit }));
+    await markEmailVerified("maria@exemplo.com");
     const wrongTail = `${limit.slice(0, 71)}Z`;
     expect((await call("POST", "/login-user", undefined, { email: "maria@exemplo.com", password: limit })).statusCode).toBe(200);
     expect((await call("POST", "/login-user", undefined, { email: "maria@exemplo.com", password: wrongTail })).statusCode).toBe(401);

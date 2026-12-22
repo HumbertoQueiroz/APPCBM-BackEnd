@@ -30,6 +30,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   VIATURA_ALTERADA: "Alterou viatura",
   TITULAR_DADOS_EXPORTADOS: "Exportou os dados de um titular (LGPD)",
   TITULAR_ANONIMIZADO: "Anonimizou o cadastro de um titular (LGPD)",
+  EMAIL_VERIFICADO: "Confirmou o e-mail",
+  ADMIN_INICIAL_CRIADO: "Primeiro administrador criado na instalação",
   RETENCAO_APLICADA: "Aplicou a rotina de retenção de dados",
 };
 

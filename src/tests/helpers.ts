@@ -20,13 +20,18 @@ export function validCpf(seed: number): string {
   return [...base, d1, d2].join('');
 }
 
+/** Simula a confirmação do e-mail (o fluxo do código é testado em emailVerification.test.ts). */
+export async function markEmailVerified(email: string) {
+  await prisma.user.update({ where: { email: email.toLowerCase() }, data: { emailVerifiedAt: new Date() } });
+}
+
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "AuditLog","PasswordReset","Status","IncidentResponseVehicle","IncidentResponse","Occurrence","Vehicle","Master","User" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "AuditLog","PasswordReset","EmailVerification","Status","IncidentResponseVehicle","IncidentResponse","Occurrence","Vehicle","Master","User" RESTART IDENTITY CASCADE',
   );
 }
 
-export async function createUser(options: { role?: "CIDADAO" | "ATENDENTE" | "ADMIN"; active?: boolean } = {}) {
+export async function createUser(options: { role?: "CIDADAO" | "ATENDENTE" | "ADMIN"; active?: boolean; emailVerified?: boolean } = {}) {
   const n = next();
   const role = options.role ?? "CIDADAO";
   const user = await prisma.user.create({
@@ -43,6 +48,7 @@ export async function createUser(options: { role?: "CIDADAO" | "ATENDENTE" | "AD
       addressState: "MT",
       addressCEP: "78840-000",
       active: options.active ?? true,
+      emailVerifiedAt: options.emailVerified === false ? null : new Date(),
       ...(role !== "CIDADAO"
         ? {
             MasterUser: {

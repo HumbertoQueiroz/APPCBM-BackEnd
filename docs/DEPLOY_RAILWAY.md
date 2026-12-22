@@ -13,6 +13,14 @@ O que já está pronto no repositório:
 
 Se a migration falhar, a versão nova não entra no ar e a anterior continua atendendo.
 
+**Atenção:** serviços novos da Railway não leem mais o `railway.json` (o serviço deste projeto, criado em 22/12/2026, ignorou o arquivo). Em
+*Settings* do serviço, preencha à mão os mesmos valores: *Build Command* `npm run build`, *Pre-deploy Command*
+`npm run db:deploy`, *Start Command* `npm start`, *Healthcheck Path* `/` e reinício *On Failure*. Sem o
+pre-deploy, a API sobe sem as tabelas novas e o login responde 500.
+
+**Projeto atual:** `app193` na Railway, serviços `api` e `Postgres`, API em
+`https://api-production-135a05fa.up.railway.app` (publicada automaticamente a cada push na `main`).
+
 ## 1. Criar o projeto
 
 1. Na Railway, crie um projeto e adicione **Database → PostgreSQL**. O serviço se chamará `Postgres`.
