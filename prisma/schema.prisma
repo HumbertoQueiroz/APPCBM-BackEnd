@@ -134,6 +134,8 @@ model Occurrence {
   source           OccurrenceSource   @default(APP)
   callerName       String?
   callerPhone      String?
+  // CPF de quem ligou (opcional, só dígitos); aparece mascarado no painel e é apagado na retenção
+  callerCpf        String?
 
   // Encerramento (finalização, cancelamento, trote ou duplicidade)
   closedAt         DateTime?

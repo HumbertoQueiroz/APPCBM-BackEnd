@@ -31,6 +31,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   TITULAR_DADOS_EXPORTADOS: "Exportou os dados de um titular (LGPD)",
   TITULAR_ANONIMIZADO: "Anonimizou o cadastro de um titular (LGPD)",
   EMAIL_VERIFICADO: "Confirmou o e-mail",
+  CONVITE_ENVIADO: "Reenviou o convite de primeiro acesso",
   ADMIN_INICIAL_CRIADO: "Primeiro administrador criado na instalação",
   RETENCAO_APLICADA: "Aplicou a rotina de retenção de dados",
 };
@@ -87,6 +88,7 @@ const ROUTE_AUDIT: Record<string, { action: string; entity?: string; dedup?: boo
   "POST /me/password": { action: "SENHA_ALTERADA", entity: "Usuário" },
   "GET /admin/users/:id/export": { action: "TITULAR_DADOS_EXPORTADOS", entity: "Usuário" },
   "POST /admin/users/:id/anonymize": { action: "TITULAR_ANONIMIZADO", entity: "Usuário" },
+  "POST /admin/users/:id/invite": { action: "CONVITE_ENVIADO", entity: "Usuário" },
 };
 
 /** Campos do corpo que podem ir para a auditoria (nunca senha, texto livre de observação ou dado pessoal). */

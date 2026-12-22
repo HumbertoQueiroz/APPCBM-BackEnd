@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../http/app";
 import { prisma } from "../libe/prisma";
-import { actor, createVehicle, occurrenceBody, resetDb, validCpf, markEmailVerified } from "./helpers";
+import { actor, createVehicle, occurrenceBody, resetDb, validCpf } from "./helpers";
 
 let app: FastifyInstance;
 
@@ -96,7 +96,6 @@ describe("usuários internos (UC11)", () => {
     cpf: validCpf(901),
     phone: "(66) 99777-1000",
     email: "henrique@cbm.mt.gov.br",
-    password: "Senha@123",
     addressStreet: "Rua do Quartel",
     addressNumber: "10",
     addressDistrict: "Centro",
@@ -119,21 +118,15 @@ describe("usuários internos (UC11)", () => {
     expect(sameRegistration.statusCode).toBe(409);
     expect(sameRegistration.json().code).toBe("MATRICULA_DUPLICADA");
 
-    // O novo atendente entra no painel, mas não administra
-    // Antes de confirmar o e-mail, o primeiro acesso pede o código
-    const unverified = await app.inject({ method: "POST", url: "/login-admin", payload: { email: "henrique@cbm.mt.gov.br", password: "Senha@123" } });
-    expect(unverified.statusCode).toBe(403);
-    expect(unverified.json().code).toBe("EMAIL_NAO_VERIFICADO");
-    await markEmailVerified("henrique@cbm.mt.gov.br");
-    const login = await app.inject({ method: "POST", url: "/login-admin", payload: { email: "henrique@cbm.mt.gov.br", password: "Senha@123" } });
-    expect(login.statusCode).toBe(200);
-    expect(login.json().user.role).toBe("ATENDENTE");
+    // Ninguém conhece a senha da conta: a pessoa cria a dela pelo convite enviado ao e-mail
+    expect(created.json().emailVerifiedAt).toBeNull();
+    const guess = await app.inject({ method: "POST", url: "/login-admin", payload: { email: "henrique@cbm.mt.gov.br", password: "Senha@123" } });
+    expect(guess.statusCode).toBe(401);
   });
 
-  it("valida senha, CPF e perfil, e só o administrador acessa", async () => {
+  it("valida CPF e perfil, e só o administrador acessa", async () => {
     const admin = await actor(app, "ADMIN");
     const staff = await actor(app, "ATENDENTE");
-    expect((await call("POST", "/admin/users", admin.headers, body({ password: "fraca" }))).statusCode).toBe(400);
     expect((await call("POST", "/admin/users", admin.headers, body({ cpf: "11111111111" }))).statusCode).toBe(400);
     expect((await call("POST", "/admin/users", admin.headers, body({ role: "ROOT" }))).statusCode).toBe(400);
     expect((await call("POST", "/admin/users", staff.headers, body())).statusCode).toBe(403);

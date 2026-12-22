@@ -4,7 +4,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import z from "zod";
 import { passwordProblem } from "../../domain/validators";
-import { passwordChangedEmail, passwordResetEmail } from "../../email/templates";
+import { inviteEmail, passwordChangedEmail, passwordResetEmail } from "../../email/templates";
 import type { EmailSender } from "../../email/transport";
 import { prisma } from "../../libe/prisma";
 import { config } from "../config";
@@ -51,6 +51,70 @@ export function afterResponse(task: () => Promise<void>, log: FastifyBaseLogger)
 }
 
 /**
+ * Gera o código, invalida os anteriores e envia o e-mail.
+ * - `reset`: "Esqueci a senha"; respeita o intervalo entre pedidos e vale por PASSWORD_RESET_TTL_MINUTES.
+ * - `invite`: convite de quem foi cadastrado no painel; vale por INVITE_TTL_HOURS e a pessoa cria a própria senha.
+ */
+export async function issuePasswordCode(
+  user: { id: number; userName: string; email: string },
+  sender: EmailSender | null,
+  log: FastifyBaseLogger,
+  kind: "reset" | "invite" = "reset",
+) {
+  if (!sender) return;
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const ttlMinutes = kind === "invite" ? config.inviteTtlHours * 60 : config.passwordResetTtlMinutes;
+
+  const reset = await prisma.$transaction(async (tx) => {
+    // Um pedido por vez para a mesma conta: dois pedidos simultâneos não geram dois e-mails
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_PASSWORD_RESET}::int, ${user.id}::int)`;
+    const last = await tx.passwordReset.findFirst({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    const waited = last ? Date.now() - last.createdAt.getTime() : Number.POSITIVE_INFINITY;
+
+    // Pedidos em sequência não geram novos e-mails (evita spam na caixa da pessoa)
+    if (waited < config.passwordResetCooldownSeconds * 1000) return null;
+
+    await tx.passwordReset.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
+    return tx.passwordReset.create({
+      data: {
+        userId: user.id,
+        codeHash: hashCode(user.id, code),
+        expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
+      },
+    });
+  });
+  if (!reset) return;
+
+  const message =
+    kind === "invite"
+      ? inviteEmail({ name: user.userName, email: user.email, code, ttlHours: config.inviteTtlHours, panelUrl: config.panelUrl })
+      : passwordResetEmail({ name: user.userName, code, ttlMinutes });
+  try {
+    await sender.send({ to: user.email, ...message, idempotencyKey: `password-${kind}-${reset.id}` });
+  } catch (error) {
+    log.error(
+      { reason: error instanceof Error ? error.message : "falha no envio" },
+      kind === "invite" ? "Falha ao enviar o convite de primeiro acesso" : "Falha ao enviar o e-mail de redefinição de senha",
+    );
+    // Código que ninguém recebeu não deve ficar valendo
+    await prisma.passwordReset.update({ where: { id: reset.id }, data: { usedAt: new Date() } }).catch(() => {});
+  }
+}
+
+/** Convite enviado depois da resposta ao administrador (não atrasa o cadastro). */
+export function sendInviteLater(
+  user: { id: number; userName: string; email: string },
+  sender: EmailSender | null,
+  log: FastifyBaseLogger,
+) {
+  afterResponse(() => issuePasswordCode(user, sender, log, "invite"), log);
+}
+
+/**
  * Recuperação de senha por código enviado por e-mail (UC02 A6).
  * Passo 1: POST /forgot-password {email}. Passo 2: POST /reset-password {email, code, newPassword}.
  */
@@ -60,48 +124,6 @@ export async function passwordResetRoutes(app: FastifyInstance, options: { email
   const limit = { rateLimit: { max: Math.max(Math.floor(config.loginRateLimit / 2), 3), timeWindow: "1 minute" } };
 
   app.addHook("onClose", settleBackgroundWork);
-
-  /** Gera o código, invalida os anteriores e envia o e-mail (respeitando o intervalo entre pedidos). */
-  async function issueCode(user: { id: number; userName: string; email: string }, log: FastifyBaseLogger) {
-    if (!sender) return;
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-
-    const reset = await prisma.$transaction(async (tx) => {
-      // Um pedido por vez para a mesma conta: dois pedidos simultâneos não geram dois e-mails
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_PASSWORD_RESET}::int, ${user.id}::int)`;
-      const last = await tx.passwordReset.findFirst({
-        where: { userId: user.id },
-        orderBy: { createdAt: "desc" },
-        select: { createdAt: true },
-      });
-      const waited = last ? Date.now() - last.createdAt.getTime() : Number.POSITIVE_INFINITY;
-
-      // Pedidos em sequência não geram novos e-mails (evita spam na caixa da pessoa)
-      if (waited < config.passwordResetCooldownSeconds * 1000) return null;
-
-      await tx.passwordReset.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
-      return tx.passwordReset.create({
-        data: {
-          userId: user.id,
-          codeHash: hashCode(user.id, code),
-          expiresAt: new Date(Date.now() + config.passwordResetTtlMinutes * 60_000),
-        },
-      });
-    });
-    if (!reset) return;
-
-    const message = passwordResetEmail({ name: user.userName, code, ttlMinutes: config.passwordResetTtlMinutes });
-    try {
-      await sender.send({ to: user.email, ...message, idempotencyKey: `password-reset-${reset.id}` });
-    } catch (error) {
-      log.error(
-        { reason: error instanceof Error ? error.message : "falha no envio" },
-        "Falha ao enviar o e-mail de redefinição de senha",
-      );
-      // Código que ninguém recebeu não deve ficar valendo
-      await prisma.passwordReset.update({ where: { id: reset.id }, data: { usedAt: new Date() } }).catch(() => {});
-    }
-  }
 
   typed.post(
     "/forgot-password",
@@ -122,7 +144,7 @@ export async function passwordResetRoutes(app: FastifyInstance, options: { email
 
       // A resposta sai já aqui, com ou sem conta. Intervalo entre pedidos, código e e-mail vêm depois dela:
       // o tempo de resposta não revela quais e-mails estão cadastrados.
-      if (user?.active) afterResponse(() => issueCode(user, request.log), request.log);
+      if (user?.active) afterResponse(() => issuePasswordCode(user, sender, request.log), request.log);
 
       return { message: GENERIC_MESSAGE };
     },

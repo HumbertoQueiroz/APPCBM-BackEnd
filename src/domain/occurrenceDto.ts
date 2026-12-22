@@ -120,7 +120,7 @@ export function toOccurrenceDto(o: OccurrenceWithInformant, options: DtoOptions 
       name: manual ? (o.callerName ?? user.userName) : user.userName,
       phone: manual ? (o.callerPhone ?? user.phone) : user.phone,
       // Minimização (LGPD): CPF mascarado; e-mail e endereço do cadastro só com motivo (POST /occurrences/:id/reveal)
-      cpf: manual ? null : maskCPF(user.cpf),
+      cpf: manual ? (o.callerCpf ? maskCPF(o.callerCpf) : null) : maskCPF(user.cpf),
       hasRegistration: !manual,
     },
     times: {

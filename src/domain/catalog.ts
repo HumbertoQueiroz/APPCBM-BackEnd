@@ -6,6 +6,7 @@ export const OCCURRENCE_TYPES = [
   "Afogamento",
   "Atropelamento",
   "Acidente de Trânsito",
+  "Outros",
 ] as const;
 
 /** Condição da vítima principal ou mais grave (RN06). */

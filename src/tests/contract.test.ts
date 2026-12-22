@@ -262,6 +262,36 @@ describe("CORS (C-18)", () => {
   });
 });
 
+describe("chamado por telefone: CPF opcional e tipo Outros", () => {
+  const manual = (extra: Record<string, unknown> = {}) => ({
+    ...occurrenceBody(),
+    callerName: "Pedro Lima",
+    callerPhone: "(66) 99900-1122",
+    ...extra,
+  });
+
+  it("sem CPF continua aceito; com CPF válido guarda só os dígitos e mostra mascarado", async () => {
+    const staff = await actor(app, "ATENDENTE");
+    const without = await call("POST", "/occurrences/manual", staff.headers, manual());
+    expect(without.statusCode, without.body).toBe(201);
+    expect(without.json().informant.cpf).toBeNull();
+
+    const cpf = validCpf(321);
+    const withCpf = await call("POST", "/occurrences/manual", staff.headers, manual({ callerCpf: `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`, natOco: "Outros", confirmDuplicate: true }));
+    expect(withCpf.statusCode, withCpf.body).toBe(201);
+    expect(withCpf.json().natOco).toBe("Outros");
+    expect(withCpf.json().informant.cpf).not.toContain(cpf.slice(3, 9));
+    expect((await prisma.occurrence.findUniqueOrThrow({ where: { id: withCpf.json().id } })).callerCpf).toBe(cpf);
+  });
+
+  it("CPF informado e inválido é recusado", async () => {
+    const staff = await actor(app, "ATENDENTE");
+    const res = await call("POST", "/occurrences/manual", staff.headers, manual({ callerCpf: "123.456.789-00" }));
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("CPF_INVALIDO");
+  });
+});
+
 describe("texto invisível e corpo vazio (C-20, C-25)", () => {
   it("texto só de caracteres invisíveis cai na regra de campo obrigatório", async () => {
     const staff = await actor(app, "ATENDENTE");

@@ -62,14 +62,16 @@ describe("auditoria", () => {
     expect((await call("GET", "/admin/audit?action=INVENTADA", admin.headers)).statusCode).toBe(400);
   });
 
-  it("alteração de usuário registra os campos, nunca a senha", async () => {
+  it("o administrador não define senha de ninguém: só reenvia o convite, que fica auditado", async () => {
     const admin = await actor(app, "ADMIN");
     const staff = await actor(app, "ATENDENTE");
     const res = await call("PATCH", `/admin/users/${staff.user.id}`, admin.headers, { newPassword: "Nova@Senha123" });
-    expect(res.statusCode).toBe(200);
-    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: "USUARIO_ALTERADO" } });
-    expect(log.details).toEqual({ fields: ["senha"] });
-    expect(JSON.stringify(log)).not.toContain("Nova@Senha123");
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("SEM_ALTERACAO");
+    const invite = await call("POST", `/admin/users/${staff.user.id}/invite`, admin.headers);
+    expect(invite.statusCode, invite.body).toBe(200);
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: "CONVITE_ENVIADO" } });
+    expect(log.entityId).toBe(staff.user.id);
   });
 });
 

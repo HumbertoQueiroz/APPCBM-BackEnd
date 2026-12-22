@@ -170,39 +170,75 @@ describe("confirmação de e-mail no cadastro", () => {
 });
 
 describe("usuário interno cadastrado no painel", () => {
-  it("no primeiro acesso recebe o código e só entra depois de confirmar", async () => {
+  const internal = {
+    userName: "Henrique Atendente",
+    cpf: validCpf(902),
+    phone: "66999887766",
+    email: "henrique@cbm.mt.gov.br",
+    addressStreet: "Rua B",
+    addressNumber: "2",
+    addressDistrict: "Centro",
+    addressCity: "Campo Verde",
+    addressState: "MT",
+    addressCEP: "78840-000",
+    matricula: "654321",
+    position: "Soldado",
+    role: "ATENDENTE",
+  };
+  const inviteCode = () => {
+    const match = sender.messages.at(-1)?.text.match(/Código: (\d{6})/);
+    if (!match) throw new Error("convite sem código");
+    return match[1];
+  };
+
+  it("recebe o convite, cria a própria senha (o que confirma o e-mail) e entra", async () => {
     const admin = await actor(app, "ADMIN");
-    const created = await app.inject({
-      method: "POST",
-      url: "/admin/users",
-      headers: admin.headers,
-      payload: {
-        userName: "Henrique Atendente",
-        cpf: validCpf(902),
-        phone: "66999887766",
-        email: "henrique@cbm.mt.gov.br",
-        password: PASSWORD,
-        addressStreet: "Rua B",
-        addressNumber: "2",
-        addressDistrict: "Centro",
-        addressCity: "Campo Verde",
-        addressState: "MT",
-        addressCEP: "78840-000",
-        matricula: "654321",
-        position: "Soldado",
-        role: "ATENDENTE",
-      },
-    });
+    const created = await app.inject({ method: "POST", url: "/admin/users", headers: admin.headers, payload: { ...internal, password: "Ignorada@123" } });
     expect(created.statusCode, created.body).toBe(201);
     expect(created.json().emailVerifiedAt).toBeNull();
+    await settleBackgroundWork();
 
-    const first = await post("/login-admin", { email: "henrique@cbm.mt.gov.br", password: PASSWORD });
-    expect(first.statusCode).toBe(403);
-    expect(first.json().code).toBe("EMAIL_NAO_VERIFICADO");
-    expect(sender.messages.at(-1)?.to).toBe("henrique@cbm.mt.gov.br");
+    const invite = sender.messages.at(-1);
+    expect(invite?.to).toBe("henrique@cbm.mt.gov.br");
+    expect(invite?.subject).toBe("Seu acesso ao painel do App193");
+    expect(invite?.text).toContain("/primeiro-acesso?email=henrique%40cbm.mt.gov.br");
+    // A senha enviada pelo administrador (se houver) é ignorada
+    expect((await post("/login-admin", { email: "henrique@cbm.mt.gov.br", password: "Ignorada@123" })).statusCode).toBe(401);
 
-    expect((await post("/verify-email", { email: "henrique@cbm.mt.gov.br", code: lastCode() })).statusCode).toBe(200);
-    expect((await post("/login-admin", { email: "henrique@cbm.mt.gov.br", password: PASSWORD })).statusCode).toBe(200);
+    const reset = await post("/reset-password", { email: "henrique@cbm.mt.gov.br", code: inviteCode(), newPassword: "Henrique@2026" });
+    expect(reset.statusCode, reset.body).toBe(200);
+    const login = await post("/login-admin", { email: "henrique@cbm.mt.gov.br", password: "Henrique@2026" });
+    expect(login.statusCode).toBe(200);
+    expect(login.json().user.role).toBe("ATENDENTE");
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: "henrique@cbm.mt.gov.br" } })).emailVerifiedAt).not.toBeNull();
+  });
+
+  it("o convite vale por mais tempo que o código de redefinição e pode ser reenviado", async () => {
+    const admin = await actor(app, "ADMIN");
+    const created = await app.inject({ method: "POST", url: "/admin/users", headers: admin.headers, payload: internal });
+    await settleBackgroundWork();
+    const row = await prisma.passwordReset.findFirstOrThrow({ where: { userId: created.json().id } });
+    expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBeGreaterThan(24 * 3600_000);
+
+    await prisma.passwordReset.updateMany({ data: { createdAt: new Date(Date.now() - 3600_000) } });
+    const resend = await app.inject({ method: "POST", url: `/admin/users/${created.json().id}/invite`, headers: admin.headers });
+    expect(resend.statusCode, resend.body).toBe(200);
+    expect(sender.messages.filter((m) => m.subject === "Seu acesso ao painel do App193")).toHaveLength(2);
+
+    const staff = await actor(app, "ATENDENTE");
+    expect((await app.inject({ method: "POST", url: `/admin/users/${created.json().id}/invite`, headers: staff.headers })).statusCode).toBe(403);
+  });
+
+  it("sem serviço de e-mail o cadastro nem começa", async () => {
+    const noEmail = await buildApp({ emailSender: null });
+    try {
+      const admin = await actor(noEmail, "ADMIN");
+      const res = await noEmail.inject({ method: "POST", url: "/admin/users", headers: admin.headers, payload: internal });
+      expect(res.statusCode).toBe(503);
+      expect(await prisma.user.count({ where: { email: "henrique@cbm.mt.gov.br" } })).toBe(0);
+    } finally {
+      await noEmail.close();
+    }
   });
 });
 

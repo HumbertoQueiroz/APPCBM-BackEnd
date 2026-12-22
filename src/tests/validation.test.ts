@@ -40,7 +40,6 @@ const internalBody = (overrides: Record<string, unknown> = {}) => ({
   cpf: validCpf(901),
   phone: "(66) 99777-1000",
   email: "henrique@cbm.mt.gov.br",
-  password: PASSWORD,
   addressStreet: "Rua do Quartel",
   addressNumber: "10",
   addressDistrict: "Centro",
@@ -305,14 +304,6 @@ describe("senha de 8 a 72 caracteres (C-22)", () => {
     expect(change.statusCode).toBe(400);
     expect(change.json().code).toBe("SENHA_FRACA");
 
-    const create = await call("POST", "/admin/users", admin.headers, internalBody({ password: tooLong }));
-    expect(create.statusCode).toBe(400);
-    expect(create.json().code).toBe("SENHA_FRACA");
-
-    const reset = await call("PATCH", `/admin/users/${staff.user.id}`, admin.headers, { newPassword: tooLong });
-    expect(reset.statusCode).toBe(400);
-    expect(reset.json().code).toBe("SENHA_FRACA");
-    expect((await call("PATCH", `/admin/users/${staff.user.id}`, admin.headers, { newPassword: limit })).statusCode).toBe(200);
   });
 
   it("limita os campos do cadastro do cidadão (rua, bairro, cidade, complemento 255; número e estado 50; CEP 10)", async () => {
@@ -522,8 +513,9 @@ describe("alteração de usuário interno sem campo válido (C-26)", () => {
       expect(res.json().code).toBe("SEM_ALTERACAO");
     }
     const blank = await patch({ newPassword: "     " });
+    // O administrador não define mais senha: o campo é ignorado e nada muda
     expect(blank.statusCode).toBe(400);
-    expect(blank.json()).toMatchObject({ code: "VALIDACAO", field: "newPassword" });
+    expect(blank.json().code).toBe("SEM_ALTERACAO");
     // A senha antiga continua valendo
     expect((await app.inject({ method: "POST", url: "/login-admin", payload: { email: staff.user.email, password: PASSWORD } })).statusCode).toBe(200);
 

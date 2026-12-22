@@ -69,7 +69,7 @@ describe("registro da ocorrência (UC03)", () => {
 
   it("valida o tipo (RN05) e as vítimas (RN06)", async () => {
     const { citizen } = await setup();
-    const badType = await call("POST", "/create-occurrence", citizen.headers, occurrenceBody({ natOco: "Outros" }));
+    const badType = await call("POST", "/create-occurrence", citizen.headers, occurrenceBody({ natOco: "Enchente" }));
     expect(badType.statusCode).toBe(400);
 
     const noQuantity = await call("POST", "/create-occurrence", citizen.headers, occurrenceBody({ hasVictim: true, conditionVictim: "Fatal" }));
