@@ -2,13 +2,21 @@ import { prisma } from "../libe/prisma";
 import bcrypt from "bcrypt";
 
 async function seed() {
-  const hashPassword = await bcrypt.hash("987456321", 6);
+  // Credenciais do administrador inicial vêm do ambiente (.env), nunca do código.
+  const adminEmail = process.env.SEED_ADMIN_EMAIL;
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!adminEmail || !adminPassword) {
+    console.error("Defina SEED_ADMIN_EMAIL e SEED_ADMIN_PASSWORD no arquivo .env antes de executar o seed.");
+    process.exit(1);
+  }
+
+  const hashPassword = await bcrypt.hash(adminPassword, 6);
   await prisma.user.create({
     data: {
       userName: "Admin",
       cpf: "00000000000",
       phone: "0000000000000",
-      email: "admin@prisma.io",
+      email: adminEmail.toLowerCase(),
       password: hashPassword,
       addressStreet: "teste",
       addressNumber: "1323",

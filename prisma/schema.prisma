@@ -36,6 +36,16 @@ model User {
   password         String
   type             Role               @default(USR)
   createdAt        DateTime           @default(now())
+  // Usuário inativo não consegue entrar (o histórico é preservado)
+  active           Boolean            @default(true)
+  // Data em que o cidadão aceitou os termos de uso e a política de privacidade (LGPD)
+  acceptedTermsAt  DateTime?
+  // Tokens emitidos antes desta data deixam de valer (troca ou redefinição de senha)
+  passwordChangedAt DateTime?
+  // Cadastro anonimizado a pedido do titular (LGPD, art. 18): os dados pessoais foram substituídos
+  anonymizedAt     DateTime?
+  PasswordReset    PasswordReset[]
+  AuditLogs        AuditLog[]
   MastersCreated   Master[]           @relation("MasterCreator")
   MasterUser       Master[]           @relation("MasterUser")
   Vehicle          Vehicle[]
@@ -55,22 +65,41 @@ model Master {
   createdByUserId Int?
 }
 
+enum VehicleStatus {
+  DISPONIVEL
+  EM_ATENDIMENTO
+  MANUTENCAO
+}
+
 model Vehicle {
   id               Int                @id @default(autoincrement())
   placa            String             @unique
+  // Prefixo operacional da viatura (ex.: "ABT-01"), único quando informado
+  prefix           String?            @unique
   type             String
   model            String
   description      String?
+  status           VehicleStatus      @default(DISPONIVEL)
+  // Viatura inativa não pode ser despachada (histórico preservado)
+  active           Boolean            @default(true)
   createdAt        DateTime           @default(now())
   user             User               @relation(fields: [userId], references: [id])
   userId           Int                @map("createdBy")
   incidentResponseLinks IncidentResponseVehicle[]
 }
 
+// REGISTRADO = aberta · ATENDENDO = despachada/em atendimento · FINALIZADO = encerrada
 enum statusOccurrence {
   REGISTRADO
   ATENDENDO
   FINALIZADO
+  CANCELADA
+  DUPLICADA
+}
+
+enum OccurrenceSource {
+  APP
+  MANUAL
 }
 
 model Occurrence {
@@ -98,7 +127,27 @@ model Occurrence {
   isTrote          Boolean   @default(false)
   finishedIn       Boolean   @default(false)
 
+  // Origem do registro e dados de quem ligou (chamado cadastrado pelo atendente)
+  source           OccurrenceSource   @default(APP)
+  callerName       String?
+  callerPhone      String?
+
+  // Encerramento (finalização, cancelamento, trote ou duplicidade)
+  closedAt         DateTime?
+  closeReason      String?
+  // Pedido de cancelamento do cidadão quando a viatura já foi despachada
+  cancelRequestedAt DateTime?
+
+  // Duplicidade: suspeita (na criação) e confirmada pelo atendente
+  possibleDuplicateOfId Int?
+  duplicateOfId    Int?
+  duplicateOf      Occurrence?        @relation("OccurrenceDuplicates", fields: [duplicateOfId], references: [id])
+  duplicates       Occurrence[]       @relation("OccurrenceDuplicates")
+
   @@index([geoLat, geoLong], map: "Occurrence_geo_idx")
+  @@index([statusOccurrence, createdAt], map: "Occurrence_status_created_idx")
+  @@index([natOco], map: "Occurrence_natOco_idx")
+  @@index([userId], map: "Occurrence_informant_idx")
 }
 
 model IncidentResponse {
@@ -120,8 +169,14 @@ enum statusIncidentResponse {
   INICIO
   COMUNICACAO
   OBSERVACAO
-  LIGACAO 
+  LIGACAO
   FINALIZACAO
+  SAIDA
+  CHEGADA_LOCAL
+  HOSPITAL
+  RETORNO
+  REABERTURA
+  CANCELAMENTO
 }
 
 model Status {
@@ -139,4 +194,43 @@ model IncidentResponseVehicle {
   incidentResponseId    Int
   vehicle               Vehicle         @relation(fields: [vehicleId], references: [id])
   vehicleId             Int
+}
+
+// Código de uso único enviado por e-mail para redefinir a senha.
+// Só o hash do código é guardado; ele vale por pouco tempo e por poucas tentativas.
+model PasswordReset {
+  id        Int       @id @default(autoincrement())
+  user      User      @relation(fields: [userId], references: [id])
+  userId    Int
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// Trilha de auditoria (LGPD, art. 37): quem viu ou alterou o quê, e quando.
+// Gravada pela API; não é editável por nenhuma rota.
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id])
+  actorId   Int?
+  // Nome no momento da ação (o cadastro pode mudar ou ser anonimizado depois)
+  actorName String?  @db.VarChar(100)
+  action    String   @db.VarChar(40)
+  entity    String?  @db.VarChar(30)
+  entityId  Int?
+  // E-mail informado nas tentativas de login (também quando a conta não existe)
+  subject   String?  @db.VarChar(254)
+  details   Json?
+  ip        String?  @db.VarChar(64)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([entity, entityId])
+  @@index([action, createdAt])
+  @@index([subject, createdAt])
 }
