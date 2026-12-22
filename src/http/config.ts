@@ -21,6 +21,17 @@ function resolveJwtSecret(): string {
   return randomBytes(48).toString("hex");
 }
 
+// TRUST_PROXY: "true" confia em qualquer proxy (o IP vem do início do X-Forwarded-For, que o cliente
+// pode forjar); um número N confia só nos N últimos saltos, o que é o certo atrás de um proxy
+// conhecido como o da Railway (TRUST_PROXY=1). Vazio ou "false": não confia.
+function resolveTrustProxy(): boolean | ((address: string, hop: number) => boolean) {
+  const value = (process.env.TRUST_PROXY ?? "").trim();
+  if (value === "true") return true;
+  const hops = Number(value);
+  // Mesma regra do proxy-addr para um número: confia nos `hops` saltos mais próximos da API
+  return Number.isInteger(hops) && hops > 0 ? (_address, hop) => hop < hops : false;
+}
+
 function numberFromEnv(name: string, fallback: number): number {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? value : fallback;
@@ -46,7 +57,7 @@ export const config = {
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
-  trustProxy: process.env.TRUST_PROXY === "true",
+  trustProxy: resolveTrustProxy(),
 
   // Tentativas de login por minuto e por IP
   loginRateLimit: numberFromEnv("LOGIN_RATE_LIMIT", isTest ? 1000 : 10),

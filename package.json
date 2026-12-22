@@ -4,13 +4,14 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/http/server.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/http/server.js",
     "seed": "tsx src/http/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "retencao": "tsx src/http/retention.ts"
+    "retencao": "tsx src/http/retention.ts",
+    "db:deploy": "prisma migrate deploy"
   },
   "keywords": [],
   "author": "Humberto Queiroz",
@@ -19,7 +20,6 @@
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
     "@types/node": "^22.13.13",
-    "prisma": "6.19.0",
     "typescript": "^5.8.2",
     "vitest": "^5.1.2"
   },
@@ -33,7 +33,11 @@
     "bcrypt": "^5.1.1",
     "fastify": "^5.2.2",
     "fastify-type-provider-zod": "^4.0.2",
+    "prisma": "6.19.0",
     "tsx": "^4.19.3",
     "zod": "^3.24.2"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

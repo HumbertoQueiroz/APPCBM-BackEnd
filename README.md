@@ -70,6 +70,11 @@ npm test                      # 174 testes: autenticação, perfis, despacho, ma
 npm run typecheck
 ```
 
+## Publicação (Railway)
+
+A API e o PostgreSQL estão prontos para a Railway (`railway.json`): build, migrations antes de cada
+deploy, verificação de saúde e reinício automático. Passo a passo em [docs/DEPLOY_RAILWAY.md](docs/DEPLOY_RAILWAY.md).
+
 ## Variáveis de ambiente
 
 Veja `.env.example` (todas comentadas).
@@ -84,7 +89,7 @@ Veja `.env.example` (todas comentadas).
 | `CITIZEN_TOKEN_TTL` / `PANEL_TOKEN_TTL` | Validade da sessão do cidadão (padrão `30d`) e do painel (padrão `12h`) |
 | `LOGIN_RATE_LIMIT` / `GLOBAL_RATE_LIMIT` | Tentativas de login e requisições por minuto, por IP |
 | `DUPLICATE_RADIUS_METERS` / `DUPLICATE_WINDOW_MINUTES` | Critério de duplicidade de ocorrências (padrão 200 m e 15 min) |
-| `TRUST_PROXY` | `true` quando a API roda atrás de proxy ou balanceador |
+| `TRUST_PROXY` | Número de proxies na frente da API (`1` na Railway). `true` confia em todos, mas permite forjar o IP |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Envio de e-mail pelo [Resend](https://resend.com) (veja "E-mail" abaixo) |
 | `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_MAX_ATTEMPTS`, `PASSWORD_RESET_COOLDOWN_SECONDS` | Validade (30 min), tentativas (5) e intervalo entre pedidos (60 s) do código de redefinição |
 
